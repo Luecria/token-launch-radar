@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="An offline radar for pre-token DeFi protocols and transparent implied launch values.">
+  <title>Token Launch Radar</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="../data.js" defer></script>
+  <script src="app.js" type="module"></script>
+</head>
+<body>
+  <header><div class="header-inner"><a class="brand" href="#/">Token Launch Radar</a><p>Pre-token protocols. A transparent valuation lens.</p><span id="as-of"></span><nav aria-label="Main"><a href="#/">Radar board</a><a href="#/live">Live tokens</a><a href="#/method">Methodology</a></nav></div></header>
+  <main id="app">
+    <section id="stats" class="stats" aria-label="Snapshot statistics"></section>
+    <section id="board-view" aria-labelledby="board-heading">
+      <div class="section-heading"><h1 id="board-heading">Launch radar</h1><span id="result-count" aria-live="polite"></span></div>
+      <p class="muted">Explore pre-token protocols by modeled launch value. Select a protocol for its breakdown and farm plan.</p>
+      <form id="filters" class="filters" role="search">
+        <label>Search<input id="search" type="search" placeholder="Protocol or chain" autocomplete="off"></label>
+        <label>Category<select id="category"><option value="">All categories</option></select></label>
+        <label>Chain<select id="chain"><option value="">All chains</option></select></label>
+        <label>Minimum TVL<select id="min-tvl"><option value="0">Any TVL</option><option value="10000000">$10M</option><option value="50000000">$50M</option><option value="100000000">$100M</option><option value="1000000000">$1B</option></select></label>
+        <label>Sort<select id="sort"><option value="implied">Implied value ↓</option><option value="tvl">TVL ↓</option><option value="growth">7d change ↓</option><option value="age">Age ↓</option></select></label>
+      </form>
+      <div class="table-wrap"><table><thead><tr><th>Rank</th><th>Protocol</th><th>Category</th><th>Chains</th><th>TVL</th><th>7d %</th><th>Implied value</th></tr></thead><tbody id="board-body"></tbody></table></div>
+    </section>
+    <section id="detail-view" class="detail" hidden aria-label="Protocol detail"></section>
+    <section id="live-view" hidden aria-label="Live token comparisons"></section>
+    <section id="method-view" class="detail" hidden aria-label="Methodology"></section>
+    <noscript>This offline dashboard requires JavaScript to display the sealed snapshot.</noscript>
+  </main>
+  <footer><p id="data-source"></p><p>Modeled values are estimates, not token prices or promised rewards. Participation can lose capital; no airdrop is guaranteed.</p></footer>
+</body>
+</html>
