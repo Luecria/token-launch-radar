@@ -18,10 +18,12 @@ function setRoute() {
   const hash = location.hash || '#/';
   $('board-view').hidden = !(hash === '#/' || hash === '');
   $('detail-view').hidden = !hash.startsWith('#/protocol/');
+  $('category-view').hidden = hash !== '#/categories';
   $('live-view').hidden = hash !== '#/live';
   $('method-view').hidden = hash !== '#/method';
   $('stats').hidden = hash.startsWith('#/protocol/') || hash === '#/method';
   if (hash.startsWith('#/protocol/')) renderDetail(decodeURIComponent(hash.slice('#/protocol/'.length)));
+  else if (hash === '#/categories') renderCategoryView();
   else if (hash === '#/live') renderLive();
   else if (hash === '#/method') renderMethod();
   else renderBoard();
@@ -56,6 +58,11 @@ function initFilters() {
   $('filters').addEventListener('change', renderBoard);
 }
 // Board is sorted by implied value, highest first.
+function chainChips(chains) {
+  if (!chains.length) return '—';
+  const visible = chains.slice(0, 4), remainder = chains.length - visible.length;
+  return `<div class="chain-chips">${visible.map(c => `<span class="pill chain-chip" title="${esc(c)}">${esc(c)}</span>`).join('')}${remainder ? `<span class="pill chain-more" title="${remainder} more chains">+${remainder}</span>` : ''}</div>`;
+}
 function renderBoard() {
   if (!data) return;
   const search = $('search').value.trim().toLowerCase(), cat = $('category').value, chain = $('chain').value;
@@ -64,11 +71,24 @@ function renderBoard() {
     (!cat || r.category === cat) && (!chain || r.chains.includes(chain)) && r.tvl_usd >= floor);
   rows = [...rows].sort((a,b) => sort === 'tvl' ? b.tvl_usd - a.tvl_usd || a.rank - b.rank : sort === 'growth' ? (b.change_7d ?? -Infinity) - (a.change_7d ?? -Infinity) || a.rank - b.rank : sort === 'age' ? (b.age_days ?? -1) - (a.age_days ?? -1) || a.rank - b.rank : b.implied_value_usd - a.implied_value_usd || a.rank - b.rank);
   $('result-count').textContent = `${rows.length.toLocaleString('en-US')} protocols`;
-  $('board-body').innerHTML = rows.length ? rows.map(r => `<tr data-slug="${esc(r.slug)}" tabindex="0" aria-label="View ${esc(r.name)} detail"><td><span class="rank-badge">${r.rank}</span></td><td><strong>${esc(r.name)}</strong><br><small>${esc(r.slug)}</small></td><td>${esc(category(r.category))}</td><td>${r.chains.map(c => `<span class="pill">${esc(c)}</span>`).join('') || '—'}</td><td>${usd(r.tvl_usd)}</td><td class="${r.change_7d === null ? '' : r.change_7d >= 0 ? 'positive' : 'negative'}">${pct(r.change_7d)}</td><td><strong>${usd(r.implied_value_usd)}</strong></td></tr>`).join('') : '<tr><td colspan="7" class="empty">No protocols match these filters.</td></tr>';
+  $('board-body').innerHTML = rows.length ? rows.map(r => `<tr data-slug="${esc(r.slug)}" tabindex="0" aria-label="View ${esc(r.name)} detail"><td><span class="rank-badge">${r.rank}</span></td><td><strong>${esc(r.name)}</strong><br><small>${esc(r.slug)}</small></td><td>${esc(category(r.category))}</td><td class="chain-cell">${chainChips(r.chains)}</td><td>${usd(r.tvl_usd)}</td><td class="${r.change_7d === null ? '' : r.change_7d >= 0 ? 'positive' : 'negative'}">${pct(r.change_7d)}</td><td><strong>${usd(r.implied_value_usd)}</strong></td></tr>`).join('') : '<tr><td colspan="7" class="empty">No protocols match these filters.</td></tr>';
   $('board-body').querySelectorAll('tr[data-slug]').forEach(row => {
     const open = () => { location.hash = `#/protocol/${encodeURIComponent(row.dataset.slug)}`; };
     row.addEventListener('click', open); row.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
   });
+}
+function renderCategoryView() {
+  const groups = new Map();
+  for (const row of data.rows) {
+    const key = row.category;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  const orderedGroups = [...groups.entries()].sort((a, b) => category(a[0]).localeCompare(category(b[0])));
+  $('category-view').innerHTML = `<div class="section-heading"><h1>Top 10 by category</h1><a href="#/">← Radar board</a></div><p class="muted">Each list ranks protocols in that category by implied value from the sealed snapshot.</p><div class="category-grid">${orderedGroups.map(([key, protocols]) => {
+    const top = protocols.slice().sort((a, b) => b.implied_value_usd - a.implied_value_usd || a.rank - b.rank).slice(0, 10);
+    return `<section class="category-card"><h2>${esc(category(key))}</h2><div class="table-wrap"><table><thead><tr><th>Rank</th><th>Protocol</th><th>Implied value</th></tr></thead><tbody>${top.map((row, index) => `<tr><td>${index + 1}</td><td><a href="#/protocol/${encodeURIComponent(row.slug)}">${esc(row.name)}</a></td><td>${usd(row.implied_value_usd)}</td></tr>`).join('')}</tbody></table></div></section>`;
+  }).join('')}</div>`;
 }
 function detailFarmPlan(row) {
   const capital = row.tvl_usd >= 5e9 ? 250 : row.tvl_usd >= 1e9 ? 150 : row.tvl_usd >= 1e8 ? 100 : 50;
@@ -100,9 +120,17 @@ function renderDetail(slug) {
   if (!row) { target.innerHTML = '<a class="back-link" href="#/">← Back to radar</a><h1>Protocol not found</h1>'; return; }
   const base = row.tvl_usd * data.model.base_multiple;
   const steps = detailFarmPlan(row);
+  const byTvl = data.rows.slice().sort((a, b) => b.tvl_usd - a.tvl_usd || b.implied_value_usd - a.implied_value_usd || a.rank - b.rank);
+  const tvlRank = byTvl.findIndex(protocol => protocol.slug === row.slug) + 1;
+  const categoryPeers = data.rows.filter(protocol => protocol.category === row.category)
+    .sort((a, b) => b.implied_value_usd - a.implied_value_usd || a.rank - b.rank);
+  const topPeers = categoryPeers.slice(0, 5);
+  if (!topPeers.some(protocol => protocol.slug === row.slug)) topPeers.push(row);
+  const categoryRanks = new Map(categoryPeers.map((protocol, index) => [protocol.slug, index + 1]));
   target.innerHTML = `<a class="back-link" href="#/">← Back to radar</a><h1>${esc(row.name)}</h1><p class="muted">Rank #${row.rank} · ${esc(row.slug)} · ${esc(category(row.category))}</p>
-    <div class="detail-grid"><div class="detail-item"><span class="label">Implied value</span><strong>${usd(row.implied_value_usd)}</strong></div><div class="detail-item"><span class="label">TVL</span><strong>${usd(row.tvl_usd)}</strong></div><div class="detail-item"><span class="label">7-day change</span><strong>${pct(row.change_7d)}</strong></div><div class="detail-item"><span class="label">Age</span><strong>${days(row.age_days)}</strong></div><div class="detail-item"><span class="label">Listed at</span><strong>${esc(row.listed_at || 'Unknown')}</strong></div><div class="detail-item"><span class="label">Chains</span><strong>${row.chains.map(c => `<span class="pill">${esc(c)}</span>`).join('') || 'Unknown'}</strong></div></div>
+    <div class="detail-grid"><div class="detail-item"><span class="label">Implied value</span><strong>${usd(row.implied_value_usd)}</strong></div><div class="detail-item"><span class="label">TVL</span><strong>${usd(row.tvl_usd)}</strong></div><div class="detail-item"><span class="label">TVL rank</span><strong>#${tvlRank} of ${data.rows.length}</strong></div><div class="detail-item"><span class="label">7-day change</span><strong>${pct(row.change_7d)}</strong></div><div class="detail-item"><span class="label">Age</span><strong>${days(row.age_days)}</strong></div><div class="detail-item"><span class="label">Listed at</span><strong>${esc(row.listed_at || 'Unknown')}</strong></div><div class="detail-item"><span class="label">Chains</span><strong>${row.chains.map(c => `<span class="pill">${esc(c)}</span>`).join('') || 'Unknown'}</strong></div></div>
     <h2>Valuation breakdown</h2><p class="formula">${usd(row.tvl_usd)} TVL × ${mult(data.model.base_multiple)} base × ${mult(row.growth_multiplier)} growth × ${mult(row.maturity_multiplier)} maturity × ${mult(row.chain_multiplier)} chain reach ≈ <strong>${usd(row.implied_value_usd)}</strong></p><p class="muted">Base component before multipliers: ${usd(base)}. This is a comparative model estimate, not a prediction.</p>
+    <h2>Category peers</h2><p class="muted">Top five by implied value${topPeers.length > 5 ? ', with the selected protocol included' : ''}.</p><div class="table-wrap"><table class="peer-table"><thead><tr><th>Category rank</th><th>Protocol</th><th>Implied value</th></tr></thead><tbody>${topPeers.map(peer => `<tr class="${peer.slug === row.slug ? 'is-current' : ''}"${peer.slug === row.slug ? ' aria-current="true"' : ''}><td>${categoryRanks.get(peer.slug)}</td><td>${esc(peer.name)}</td><td>${usd(peer.implied_value_usd)}</td></tr>`).join('')}</tbody></table></div>
     <h2>Participation plan</h2><ol>${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>`;
 }
 function renderLive() {
